@@ -41,6 +41,9 @@ export type WikiLinkInsertMode = "wikilink" | "vault-path" | "absolute-path";
 
 export type CursorStyle = "block" | "bar" | "underline";
 
+const EXCLUDE_DESC =
+  "Hide Claude sessions whose first prompt starts with this text, such as sessions started by scheduled jobs. Separate several with |. Leave empty to show all.";
+
 export interface TerminalPluginSettings {
   shellPath: string;      // legacy — kept for migration, not surfaced in UI
   shellPathWin: string;
@@ -71,6 +74,8 @@ export interface TerminalPluginSettings {
   claudeSessionsDir: string;
   claudeRegistryPath: string;
   claudeSessionsMax: number;
+  /** Prefixes separated by "|". Claude sessions whose first prompt starts with one are hidden. */
+  claudeSessionsExclude: string;
   tabColorTintsBackground: boolean;
   tabColors: TabColorDef[];
   tabBarPosition: "top" | "left" | "right";
@@ -116,6 +121,7 @@ export const DEFAULT_SETTINGS: TerminalPluginSettings = {
   claudeSessionsDir: "",
   claudeRegistryPath: "claude-sessions.md",
   claudeSessionsMax: 25,
+  claudeSessionsExclude: "",
   tabColorTintsBackground: true,
   tabColors: DEFAULT_TAB_COLORS.map((c) => ({ ...c })),
   tabBarPosition: "top",
@@ -543,6 +549,12 @@ export class TerminalSettingTab extends PluginSettingTab {
                 Number.isInteger(value) && value > 0 ? undefined : "Enter a positive whole number.",
             },
           },
+          {
+            name: "Hide sessions starting with",
+            desc: EXCLUDE_DESC,
+            visible: claudeOn,
+            control: { type: "text", key: "claudeSessionsExclude", placeholder: "You were started by | Reply with" },
+          },
         ],
       },
     ];
@@ -557,7 +569,7 @@ export class TerminalSettingTab extends PluginSettingTab {
     // Input transforms (parity with the display() onChange handlers).
     if (key === "searchShortcut" && typeof value === "string") {
       value = value.trim() || DEFAULT_SETTINGS.searchShortcut;
-    } else if (key === "claudeSessionsDir" && typeof value === "string") {
+    } else if ((key === "claudeSessionsDir" || key === "claudeSessionsExclude") && typeof value === "string") {
       value = value.trim();
     } else if (key === "claudeRegistryPath" && typeof value === "string") {
       value = value.trim() || DEFAULT_SETTINGS.claudeRegistryPath;
@@ -1435,6 +1447,19 @@ export class TerminalSettingTab extends PluginSettingTab {
                 this.plugin.settings.claudeSessionsMax = num;
                 await this.plugin.saveSettings();
               }
+            })
+        );
+
+      new Setting(containerEl)
+        .setName("Hide sessions starting with")
+        .setDesc(EXCLUDE_DESC)
+        .addText((text) =>
+          text
+            .setPlaceholder("You were started by | Reply with")
+            .setValue(this.plugin.settings.claudeSessionsExclude)
+            .onChange(async (value) => {
+              this.plugin.settings.claudeSessionsExclude = value.trim();
+              await this.plugin.saveSettings();
             })
         );
     }

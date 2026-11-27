@@ -4,7 +4,7 @@ import type { RecentSession, SavedTab } from "./session-state";
 import type { CreateTabOpts } from "./terminal-tab-manager";
 import { openTabOrView } from "./terminal-opener";
 import {
-  scanClaudeProjectSessions,
+  scanClaudeProjectSessions, parseExcludePrefixes,
   getVaultBasePath,
   type ClaudeSessionEntry,
 } from "./claude-sessions";
@@ -36,7 +36,12 @@ export async function openRecentSessionPicker(plugin: TerminalPlugin): Promise<v
   if (plugin.settings.enableClaudeIntegration) {
     const cwd = getVaultBasePath(plugin);
     if (cwd) {
-      claudeEntries = await scanClaudeProjectSessions(cwd, plugin.settings.claudeSessionsMax, plugin.settings.claudeSessionsDir);
+      claudeEntries = await scanClaudeProjectSessions(
+        cwd,
+        plugin.settings.claudeSessionsMax,
+        plugin.settings.claudeSessionsDir,
+        parseExcludePrefixes(plugin.settings.claudeSessionsExclude)
+      );
     }
   }
 

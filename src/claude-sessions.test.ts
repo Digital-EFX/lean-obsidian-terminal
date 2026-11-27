@@ -16,7 +16,7 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-import { encodeProjectDir, readFirstUserPrompt } from "./claude-sessions";
+import { encodeProjectDir, readFirstUserPrompt, parseExcludePrefixes, isExcludedSession } from "./claude-sessions";
 
 // encodeProjectDir and the internal cleanPrompt/truncate functions are tested
 // via their public exports.
@@ -137,5 +137,21 @@ describe("readFirstUserPrompt", () => {
     } finally {
       await unlink(file);
     }
+  });
+});
+
+describe("session exclusion (local change)", () => {
+  it("parses prefixes separated by |", () => {
+    expect(parseExcludePrefixes(" You were started by | Reply with ||")).toEqual(["You were started by", "Reply with"]);
+    expect(parseExcludePrefixes("")).toEqual([]);
+    expect(parseExcludePrefixes(undefined)).toEqual([]);
+  });
+
+  it("hides a session whose first prompt or summary starts with a prefix", () => {
+    const p = ["You were started by"];
+    expect(isExcludedSession({ firstPrompt: "You were started by the daily job", summary: "" }, p)).toBe(true);
+    expect(isExcludedSession({ firstPrompt: "", summary: "You were started by x" }, p)).toBe(true);
+    expect(isExcludedSession({ firstPrompt: "I would like a terminal", summary: "" }, p)).toBe(false);
+    expect(isExcludedSession({ firstPrompt: "You were started by", summary: "" }, [])).toBe(false);
   });
 });

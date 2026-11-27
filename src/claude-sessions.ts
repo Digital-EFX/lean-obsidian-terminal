@@ -36,10 +36,29 @@ export function encodeProjectDir(cwd: string): string {
  * Cross-references sessions-index.json for AI-generated summaries.
  * Returns entries sorted by modified desc, capped at `max`.
  */
+/**
+ * Split the "Hide sessions starting with" setting into prefixes.
+ * Prefixes are separated by "|". Empty parts are ignored.
+ */
+export function parseExcludePrefixes(setting: string | undefined): string[] {
+  return (setting ?? "").split("|").map((p) => p.trim()).filter((p) => p.length > 0);
+}
+
+/** True when the session's first prompt or summary starts with one of the prefixes. */
+export function isExcludedSession(
+  entry: Pick<ClaudeSessionEntry, "firstPrompt" | "summary">,
+  prefixes: string[]
+): boolean {
+  if (prefixes.length === 0) return false;
+  const texts = [entry.firstPrompt, entry.summary].map((t) => (t ?? "").trim());
+  return prefixes.some((p) => texts.some((t) => t.startsWith(p)));
+}
+
 export async function scanClaudeProjectSessions(
   cwd: string,
   max: number,
-  claudeProjectsDir: string
+  claudeProjectsDir: string,
+  excludePrefixes: string[] = []
 ): Promise<ClaudeSessionEntry[]> {
   if (!claudeProjectsDir) return [];
   const path = requireNode("path");
@@ -97,7 +116,10 @@ export async function scanClaudeProjectSessions(
       gitBranch,
     };
   }));
-  const entries = settled.filter((e): e is ClaudeSessionEntry => e !== null);
+  // Hide sessions before the cap, so hidden ones do not use up the `max` slots.
+  const entries = settled.filter(
+    (e): e is ClaudeSessionEntry => e !== null && !isExcludedSession(e, excludePrefixes)
+  );
 
   entries.sort((a, b) => Date.parse(b.modified) - Date.parse(a.modified));
   return entries.slice(0, max);
@@ -202,7 +224,12 @@ export async function refreshClaudeRegistry(plugin: TerminalPlugin): Promise<voi
     return;
   }
 
-  const entries = await scanClaudeProjectSessions(cwd, plugin.settings.claudeSessionsMax, plugin.settings.claudeSessionsDir);
+  const entries = await scanClaudeProjectSessions(
+    cwd,
+    plugin.settings.claudeSessionsMax,
+    plugin.settings.claudeSessionsDir,
+    parseExcludePrefixes(plugin.settings.claudeSessionsExclude)
+  );
   const markdown = generateRegistryMarkdown(entries);
 
   try {
