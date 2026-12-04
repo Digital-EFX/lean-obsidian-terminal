@@ -30,12 +30,23 @@ const ZSH_SCRIPT = `
 # Lean Terminal - shell integration for zsh
 if [[ -n "$__LOT_SHELL_INTEGRATION" ]]; then return 0; fi
 __LOT_SHELL_INTEGRATION=1
+# Local change: /etc/zshrc sets HISTFILE from ZDOTDIR, which still points at this
+# plugin's folder here. Move history back to the user's own file, so the terminal
+# shares history with every other terminal. The user's .zshrc can still override it.
+__lot_dir="$ZDOTDIR"
+if [[ "$HISTFILE" == "$__lot_dir/.zsh_history" ]]; then
+  HISTFILE="\${__LOT_USER_ZDOTDIR:-$HOME}/.zsh_history"
+fi
 if [[ -n "$__LOT_USER_ZDOTDIR" ]]; then
   ZDOTDIR="$__LOT_USER_ZDOTDIR"
   [[ -f "$ZDOTDIR/.zshrc" ]] && source "$ZDOTDIR/.zshrc"
-elif [[ -f "$HOME/.zshrc" ]]; then
-  source "$HOME/.zshrc"
+else
+  # Local change: leave ZDOTDIR unset, as in a normal shell, so .zcompdump,
+  # .zlogin and nested shells use the home folder, not the plugin folder.
+  unset ZDOTDIR
+  [[ -f "$HOME/.zshrc" ]] && source "$HOME/.zshrc"
 fi
+unset __lot_dir
 __lot_precmd() {
   local ec="$?"
   printf '\\e]133;D;%s\\e\\\\' "$ec"
